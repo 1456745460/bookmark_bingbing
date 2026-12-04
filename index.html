@@ -9,14 +9,46 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="format-detection" content="telephone=no" />
+    <meta name="referrer" content="no-referrer" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://icons.duckduckgo.com; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'"
+    />
     <title>启页 · 书签导航</title>
     <meta name="description" content="个人书签导航首页，支持搜索、分类，以及用浏览器导出的 HTML 更新。" />
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./favicon.svg" />
     <link rel="stylesheet" href="./assets/css/style.css" />
   </head>
-  <body>
+  <body class="locked">
     <div class="bg" aria-hidden="true"></div>
+
+    <section class="lock" id="lock" aria-labelledby="lockTitle">
+      <div class="lock-inner">
+        <div class="lock-brand">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <div><strong>启页</strong><span>书签导航</span></div>
+        </div>
+        <form class="lock-card" id="unlockForm" novalidate>
+          <div class="lock-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><rect x="4.5" y="10.5" width="15" height="10" rx="2.4" /><path d="M8 10.5V7.8a4 4 0 0 1 8 0v2.7" /><path d="M12 14.4v2.4" /></svg>
+          </div>
+          <h1 id="lockTitle">书签已加密</h1>
+          <p class="lock-sub" id="lockHint">输入 RSA 私钥解锁本页</p>
+          <p class="lock-msg" id="lockMsg" role="alert" hidden></p>
+          <label class="lock-field" for="keyInput">
+            <span>私钥（PEM）</span>
+            <textarea id="keyInput" name="key" rows="4" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="-----BEGIN PRIVATE KEY-----&#10;…&#10;-----END PRIVATE KEY-----"></textarea>
+          </label>
+          <div class="lock-actions">
+            <button class="text-btn" id="keyFileBtn" type="button">选择 .pem 文件</button>
+            <button class="primary-btn" id="unlockBtn" type="submit">解锁</button>
+            <input id="keyFile" type="file" accept=".pem,.key,.txt,text/plain" hidden />
+          </div>
+          <p class="lock-note">私钥只保存在这台设备的浏览器里，不会上传。<br />数据用 RSA-OAEP-256 + AES-256-GCM 加密，公钥指纹 <span id="lockFp">—</span>。</p>
+        </form>
+      </div>
+    </section>
     <div class="drop-mask" id="dropMask" hidden>
       <div class="drop-card">
         <p>松开以导入书签 HTML</p>
@@ -86,6 +118,16 @@
             <option value="light">浅色</option>
           </select>
         </label>
+        <div class="security-box">
+          <h3>安全</h3>
+          <p class="security-state" id="keyState">正在检查本机私钥…</p>
+          <p class="key-fp" id="keyFp"></p>
+          <button class="text-btn danger" id="forgetKey" type="button" hidden>忘记本机私钥并锁定</button>
+        </div>
+        <label class="switch-field">
+          <input id="remoteIcons" type="checkbox" />
+          <span>加载网站图标<em>会向 icons.duckduckgo.com 暴露书签域名，默认关闭</em></span>
+        </label>
         <div class="import-box">
           <h3>更新书签</h3>
           <p>导出浏览器书签为 HTML，然后选择文件或拖到本页。本地导入只保存在当前浏览器，仓库更新请运行 <code>python3 scripts/update.py</code> 后推送到 GitHub。</p>
@@ -99,6 +141,7 @@
       </div>
     </aside>
 
+    <script src="./assets/js/lock.js"></script>
     <script src="./assets/js/bookmarks.js"></script>
     <script src="./assets/js/app.js"></script>
   </body>

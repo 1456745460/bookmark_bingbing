@@ -6,6 +6,7 @@
     freq: "startpage.freq",
     override: "startpage.override",
     category: "startpage.category",
+    remoteIcons: "startpage.remoteIcons",
   };
 
   const ENGINES = [
@@ -51,6 +52,19 @@
     dataMeta: $("dataMeta"),
     sourceHint: $("sourceHint"),
     dropMask: $("dropMask"),
+    lock: $("lock"),
+    unlockForm: $("unlockForm"),
+    keyInput: $("keyInput"),
+    keyFile: $("keyFile"),
+    keyFileBtn: $("keyFileBtn"),
+    unlockBtn: $("unlockBtn"),
+    lockMsg: $("lockMsg"),
+    lockHint: $("lockHint"),
+    lockFp: $("lockFp"),
+    keyState: $("keyState"),
+    keyFp: $("keyFp"),
+    forgetKey: $("forgetKey"),
+    remoteIcons: $("remoteIcons"),
   };
 
   const state = {
@@ -63,7 +77,11 @@
     selected: 0,
     visible: [],
     data: null,
+    repoData: null,
     usingOverride: false,
+    locked: true,
+    unlockError: "",
+    remoteIcons: localStorage.getItem(STORAGE.remoteIcons) === "1",
   };
 
   function readJson(key, fallback) {
@@ -242,8 +260,12 @@
       .map((item, index) => {
         const pinned = state.pins.includes(item.id);
         const host = item.host || "";
+        const icon =
+          state.remoteIcons && host
+            ? `<img class="favicon" src="${iconUrl(host)}" alt="" data-letter="${escapeHtml(letterOf(item))}" referrerpolicy="no-referrer">`
+            : `<span class="letter">${escapeHtml(letterOf(item))}</span>`;
         return `<a class="card${index === state.selected ? " active" : ""}" href="${item.url}" data-id="${item.id}" data-index="${index}" title="${escapeHtml(item.title)}">
-          ${host ? `<img class="favicon" src="${iconUrl(host)}" alt="" data-letter="${escapeHtml(letterOf(item))}">` : `<span class="letter">${escapeHtml(letterOf(item))}</span>`}
+          ${icon}
           <span class="card-text">
             <b>${escapeHtml(item.shortTitle || item.title)}</b>
             <small>${escapeHtml(host || item.categoryLabel)}</small>
@@ -318,15 +340,136 @@
     applyTheme();
   }
 
-  function loadData() {
+  let clockStarted = false;
+
+  function applyOverride() {
     const override = readJson(STORAGE.override, null);
     if (override?.categories) {
       state.data = override;
       state.usingOverride = true;
       return;
     }
-    state.data = window.BOOKMARKS;
+    if (state.repoData) state.data = state.repoData;
     state.usingOverride = false;
+  }
+
+  async function loadData() {
+    if (!window.BOOKMARKS_LOCKED) {
+      state.unlockError = window.BOOKMARKS ? "PLAIN" : "MISSING";
+      return false;
+    }
+    if (!window.STARTPAGE_LOCK?.supports()) {
+      state.unlockError = "UNSUPPORTED";
+      return false;
+    }
+    const saved = window.STARTPAGE_LOCK.readSavedKey();
+    if (!saved) return false;
+    try {
+      const data = await window.STARTPAGE_LOCK.decryptData(saved, window.BOOKMARKS_LOCKED);
+      state.data = data;
+      state.repoData = data;
+      state.locked = false;
+      state.unlockError = "";
+      return true;
+    } catch (error) {
+      state.unlockError = error.code || "MISMATCH";
+      return false;
+    }
+  }
+
+  function lockMessage(code) {
+    switch (code) {
+      case "PLAIN":
+        return "当前部署的书签数据仍是明文，已拒绝显示。请重新运行加密脚本并发布。";
+      case "MISSING":
+        return "没有找到书签数据文件，请先运行 python3 scripts/update.py。";
+      case "UNSUPPORTED":
+        return "浏览器不支持 WebCrypto，请用 HTTPS 或 localhost 打开本页。";
+      case "BAD_PEM":
+        return "这不是有效的 RSA 私钥（需要 PEM 格式）。";
+      case "MISMATCH":
+        return "私钥与当前数据不匹配，请确认用的是最新导出的私钥。";
+      case "DATA_INVALID":
+        return "加密数据不完整或格式不正确。";
+      default:
+        return "";
+    }
+  }
+
+  function setLockMessage(text) {
+    els.lockMsg.textContent = text || "";
+    els.lockMsg.hidden = !text;
+  }
+
+  function showLock(code) {
+    state.locked = true;
+    document.body.classList.add("locked");
+    els.lock.hidden = false;
+    if (window.BOOKMARKS_LOCKED?.keyFingerprint) {
+      els.lockFp.textContent = window.BOOKMARKS_LOCKED.keyFingerprint;
+    }
+    const saved = Boolean(window.STARTPAGE_LOCK?.readSavedKey());
+    els.lockHint.textContent = saved ? "本机保存的私钥无法解锁，请输入新的私钥" : "输入 RSA 私钥解锁本页";
+    setLockMessage(lockMessage(code));
+    if (!isCoarsePointer()) requestAnimationFrame(() => els.keyInput.focus());
+  }
+
+  function unlockUI() {
+    document.body.classList.remove("locked");
+    els.lock.hidden = true;
+    applyOverride();
+    renderSecurity();
+  }
+
+  function renderSecurity() {
+    const saved = Boolean(window.STARTPAGE_LOCK.readSavedKey());
+    const fingerprint = window.BOOKMARKS_LOCKED?.keyFingerprint || "";
+    els.lockFp.textContent = fingerprint || "—";
+    els.keyFp.textContent = fingerprint ? `公钥指纹：${fingerprint}` : "";
+    els.keyState.textContent = saved
+      ? "私钥已保存在本机，下次打开自动解锁。"
+      : "本机未保存私钥，刷新页面后需要重新输入。";
+    els.forgetKey.hidden = !saved;
+  }
+
+  function startClock() {
+    if (clockStarted) return;
+    clockStarted = true;
+    loopClock();
+  }
+
+  async function unlockWith(pem) {
+    const key = window.STARTPAGE_LOCK.normalize(pem);
+    if (!key) {
+      setLockMessage("请粘贴私钥 PEM，或选择 .pem 文件。");
+      return;
+    }
+    if (!/-----BEGIN (?:RSA )?PRIVATE KEY-----/.test(key)) {
+      setLockMessage(lockMessage("BAD_PEM"));
+      return;
+    }
+    els.unlockBtn.disabled = true;
+    const label = els.unlockBtn.textContent;
+    els.unlockBtn.textContent = "解锁中…";
+    setLockMessage("");
+    try {
+      const data = await window.STARTPAGE_LOCK.decryptData(key, window.BOOKMARKS_LOCKED);
+      window.STARTPAGE_LOCK.saveKey(key);
+      state.data = data;
+      state.repoData = data;
+      state.locked = false;
+      state.unlockError = "";
+      els.keyInput.value = "";
+      unlockUI();
+      startClock();
+      render();
+      if (!isCoarsePointer()) els.q.focus();
+    } catch (error) {
+      setLockMessage(lockMessage(error.code) || "解锁失败，请检查私钥。");
+    } finally {
+      els.unlockBtn.disabled = false;
+      els.unlockBtn.textContent = label;
+    }
   }
 
   async function sha1(text) {
@@ -437,6 +580,7 @@
   }
 
   async function importHtmlFile(file) {
+    if (state.locked || !state.data) return;
     const text = await file.text();
     if (!text.includes("<DT>") && !text.includes("NETSCAPE-Bookmark-file")) {
       alert("这不像浏览器导出的书签 HTML。请在浏览器里：书签管理器 → 导出。");
@@ -448,13 +592,45 @@
       return;
     }
     writeJson(STORAGE.override, payload);
-    loadData();
+    applyOverride();
     state.category = payload.categories.some((c) => c.id === "书签栏") ? "书签栏" : "all";
     render();
     els.drawer.hidden = true;
   }
 
   function bind() {
+    els.unlockForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      unlockWith(els.keyInput.value);
+    });
+    els.keyFileBtn.addEventListener("click", () => els.keyFile.click());
+    els.keyFile.addEventListener("change", async () => {
+      const file = els.keyFile.files?.[0];
+      if (!file) return;
+      els.keyInput.value = await file.text();
+      els.keyFile.value = "";
+      unlockWith(els.keyInput.value);
+    });
+    els.keyInput.addEventListener("keydown", (event) => {
+      if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+        event.preventDefault();
+        els.unlockForm.requestSubmit();
+      }
+    });
+    els.forgetKey.addEventListener("click", () => {
+      if (!window.confirm("清除本机保存的私钥？下次打开需要重新输入。")) return;
+      window.STARTPAGE_LOCK.forgetKey();
+      state.data = null;
+      state.repoData = null;
+      state.locked = true;
+      window.location.reload();
+    });
+    els.remoteIcons.addEventListener("change", () => {
+      state.remoteIcons = els.remoteIcons.checked;
+      localStorage.setItem(STORAGE.remoteIcons, state.remoteIcons ? "1" : "0");
+      if (state.data) renderGrid();
+    });
+
     els.form.addEventListener("submit", (event) => {
       event.preventDefault();
       const query = els.q.value.trim();
@@ -530,11 +706,12 @@
     });
     els.resetOverride.addEventListener("click", () => {
       localStorage.removeItem(STORAGE.override);
-      loadData();
+      applyOverride();
       render();
     });
 
     document.addEventListener("keydown", (event) => {
+      if (state.locked) return;
       if (event.key === "/" && document.activeElement !== els.q && !event.metaKey && !event.ctrlKey) {
         event.preventDefault();
         els.q.focus();
@@ -562,13 +739,13 @@
     let dragDepth = 0;
     const hasFile = (event) => [...(event.dataTransfer?.types || [])].includes("Files");
     document.addEventListener("dragenter", (event) => {
-      if (!hasFile(event)) return;
+      if (state.locked || !hasFile(event)) return;
       event.preventDefault();
       dragDepth += 1;
       els.dropMask.hidden = false;
     });
     document.addEventListener("dragover", (event) => {
-      if (!hasFile(event)) return;
+      if (state.locked || !hasFile(event)) return;
       event.preventDefault();
     });
     document.addEventListener("dragleave", (event) => {
@@ -580,6 +757,7 @@
       event.preventDefault();
       dragDepth = 0;
       els.dropMask.hidden = true;
+      if (state.locked) return;
       const file = event.dataTransfer?.files?.[0];
       if (file && /\.html?$/i.test(file.name)) importHtmlFile(file);
       else if (file) alert("请拖入 .html 书签导出文件。");
@@ -602,11 +780,21 @@
     window.setTimeout(loopClock, 1000 - (Date.now() % 1000));
   }
 
-  loadData();
-  applyTheme();
-  loopClock();
-  bind();
-  setPlaceholder();
-  if (!isCoarsePointer()) els.q.focus();
-  render();
+  async function init() {
+    els.remoteIcons.checked = state.remoteIcons;
+    applyTheme();
+    bind();
+    setPlaceholder();
+    const unlocked = await loadData();
+    if (unlocked) {
+      unlockUI();
+      startClock();
+      render();
+      if (!isCoarsePointer()) els.q.focus();
+    } else {
+      showLock(state.unlockError);
+    }
+  }
+
+  init();
 })();

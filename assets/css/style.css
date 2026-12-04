@@ -9,6 +9,7 @@
   --card-hover: rgba(255, 255, 255, 0.07);
   --accent: #e4b36a;
   --accent-ink: #2a2116;
+  --danger: #e8877a;
   --shadow: 0 18px 50px rgba(0, 0, 0, 0.28);
   --radius: 18px;
   --font: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Source Han Sans SC",
@@ -26,6 +27,7 @@ html[data-theme="light"] {
   --card-hover: #fff;
   --accent: #b5792a;
   --accent-ink: #fff8ec;
+  --danger: #b3443a;
   --shadow: 0 16px 40px rgba(70, 48, 20, 0.1);
 }
 
@@ -513,6 +515,239 @@ select {
   font-size: 12px;
 }
 
+body.locked .topbar,
+body.locked .shell,
+body.locked .foot {
+  display: none;
+}
+
+.lock {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 32px 20px calc(32px + env(safe-area-inset-bottom));
+}
+
+.lock[hidden] {
+  display: none !important;
+}
+
+.lock-inner {
+  width: min(430px, 100%);
+}
+
+.lock-brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-bottom: 24px;
+}
+
+.lock-brand .brand-mark {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+}
+
+.lock-brand strong {
+  display: block;
+  font-size: 14px;
+  letter-spacing: 0.08em;
+}
+
+.lock-brand span {
+  color: var(--faint);
+  font-size: 11px;
+}
+
+.lock-card {
+  padding: 26px 24px 22px;
+  background: color-mix(in srgb, var(--bg-soft) 84%, transparent);
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  box-shadow: var(--shadow);
+  text-align: center;
+}
+
+.lock-icon {
+  width: 56px;
+  height: 56px;
+  margin: 0 auto 16px;
+  display: grid;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--accent) 38%, var(--line));
+  border-radius: 17px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 18%, transparent), transparent 70%);
+}
+
+.lock-icon svg {
+  width: 26px;
+  height: 26px;
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.7;
+  stroke-linecap: round;
+}
+
+.lock-card h1 {
+  margin: 0 0 6px;
+  font-size: 23px;
+  letter-spacing: 0.02em;
+}
+
+.lock-sub {
+  margin: 0 0 18px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.lock-msg {
+  margin: 0 0 12px;
+  padding: 9px 11px;
+  border: 1px solid color-mix(in srgb, var(--danger) 32%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  color: var(--danger);
+  font-size: 12.5px;
+  line-height: 1.5;
+  text-align: left;
+}
+
+.lock-field {
+  display: grid;
+  gap: 7px;
+  margin-bottom: 12px;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: left;
+}
+
+.lock-field textarea {
+  width: 100%;
+  min-height: 96px;
+  padding: 10px 12px;
+  resize: vertical;
+  color: var(--ink);
+  background: rgba(0, 0, 0, 0.24);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  font: 12px/1.55 ui-monospace, "SF Mono", Menlo, monospace;
+}
+
+html[data-theme="light"] .lock-field textarea {
+  background: rgba(255, 255, 255, 0.6);
+}
+
+.lock-field textarea::placeholder {
+  color: var(--faint);
+}
+
+.lock-field textarea:focus {
+  outline: none;
+  border-color: color-mix(in srgb, var(--accent) 60%, var(--line));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+.lock-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.lock-actions .text-btn {
+  flex: 0 0 auto;
+  margin: 0;
+}
+
+.primary-btn {
+  flex: 1;
+  height: 42px;
+  padding: 0 16px;
+  color: var(--accent-ink);
+  background: var(--accent);
+  border: 1px solid transparent;
+  border-radius: 12px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.primary-btn:disabled {
+  opacity: 0.62;
+  cursor: progress;
+}
+
+.lock-note {
+  margin: 16px 0 0;
+  color: var(--faint);
+  font-size: 11.5px;
+  line-height: 1.65;
+}
+
+.lock-note span {
+  color: var(--muted);
+  word-break: break-all;
+}
+
+.security-box {
+  margin-top: 16px;
+  padding: 14px;
+  border: 1px dashed var(--line);
+  border-radius: 16px;
+}
+
+.security-state {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.key-fp {
+  margin: 8px 0 10px;
+  color: var(--faint);
+  font: 11px/1.5 ui-monospace, "SF Mono", Menlo, monospace;
+  word-break: break-all;
+}
+
+.key-fp:empty {
+  display: none;
+}
+
+.text-btn.danger {
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 32%, var(--line));
+  background: color-mix(in srgb, var(--danger) 8%, transparent);
+}
+
+.switch-field {
+  display: flex;
+  gap: 9px;
+  align-items: flex-start;
+  margin: 14px 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.switch-field input {
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  accent-color: var(--accent);
+}
+
+.switch-field em {
+  display: block;
+  margin-top: 2px;
+  color: var(--faint);
+  font-size: 11.5px;
+  font-style: normal;
+}
+
 .drawer {
   position: fixed;
   inset: 0;
@@ -777,6 +1012,25 @@ select {
     width: 100%;
     margin: 0 0 8px;
     justify-content: center;
+    min-height: 44px;
+  }
+
+  .lock {
+    padding: 24px 16px calc(28px + env(safe-area-inset-bottom));
+  }
+
+  .lock-card {
+    padding: 22px 18px 18px;
+    border-radius: 20px;
+  }
+
+  .lock-actions {
+    flex-direction: column-reverse;
+  }
+
+  .lock-actions .text-btn,
+  .lock-actions .primary-btn {
+    width: 100%;
     min-height: 44px;
   }
 
