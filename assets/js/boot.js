@@ -1,0 +1,18 @@
+(() => {
+  const KEY_STORAGE = "startpage.privateKey";
+  const root = document.documentElement;
+
+  let saved = false;
+  try {
+    saved = Boolean(localStorage.getItem(KEY_STORAGE));
+  } catch {
+    /* storage unavailable: fall back to showing the lock screen */
+  }
+  if (!saved) return;
+
+  // The lock screen stays hidden while app.js decrypts with the saved key.
+  root.dataset.savedKey = "1";
+  window.setTimeout(() => {
+    if (root.dataset.savedKey === "1") delete root.dataset.savedKey;
+  }, 5000);
+})();

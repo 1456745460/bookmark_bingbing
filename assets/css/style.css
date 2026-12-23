@@ -521,6 +521,11 @@ body.locked .foot {
   display: none;
 }
 
+/* boot.js sets this before first paint when a key is saved: avoid flashing the lock screen */
+html[data-saved-key="1"] body.locked .lock {
+  display: none;
+}
+
 .lock {
   min-height: 100vh;
   min-height: 100dvh;

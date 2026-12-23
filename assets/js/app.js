@@ -402,6 +402,7 @@
   }
 
   function showLock(code) {
+    delete document.documentElement.dataset.savedKey;
     state.locked = true;
     document.body.classList.add("locked");
     els.lock.hidden = false;
@@ -415,6 +416,7 @@
   }
 
   function unlockUI() {
+    delete document.documentElement.dataset.savedKey;
     document.body.classList.remove("locked");
     els.lock.hidden = true;
     applyOverride();
