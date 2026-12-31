@@ -13,6 +13,7 @@ import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from urllib.parse import urlparse
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -24,27 +25,15 @@ LOCK_SCRIPT = ROOT / "scripts" / "lock.mjs"
 OUTPUT_FILE = ROOT / "assets" / "js" / "bookmarks.js"
 
 TOKEN_RE = re.compile(
-    r"(?P<folder><DT>\s*<H3(?P<folder_attrs>[^>]*)>(?P<folder_name>.*?)</H3>)"
-    r"|(?P<link><DT>\s*<A(?P<link_attrs>[^>]*)>(?P<link_name>.*?)</A>)"
+    r"(?P<folder><DT>\s*<H3\b[^>]*>(?P<folder_name>.*?)</H3>)"
+    r"|(?P<link><DT>\s*<A\b(?P<link_attrs>[^>]*)>(?P<link_name>.*?)</A>)"
     r"|(?P<dl_open><DL\b[^>]*>)"
     r"|(?P<dl_close></DL>)",
     re.IGNORECASE | re.DOTALL,
 )
 ATTR_RE = re.compile(r'([A-Z_]+)\s*=\s*"([^"]*)"', re.IGNORECASE)
 TAG_RE = re.compile(r"<[^>]+>")
-
-CATEGORY_META = {
-    "书签栏": {"label": "书签栏", "icon": "📌", "order": 10},
-    "home": {"label": "日常", "icon": "🏠", "order": 20},
-    "公司": {"label": "公司", "icon": "🏢", "order": 30},
-    "影视": {"label": "影视", "icon": "🎬", "order": 40},
-    "技术": {"label": "技术", "icon": "🛠️", "order": 50},
-    "游戏": {"label": "游戏", "icon": "🎮", "order": 60},
-    "AI": {"label": "AI", "icon": "✨", "order": 70},
-    "机场": {"label": "机场", "icon": "✈️", "order": 80},
-}
-
-FALLBACK_META = {"label": "其他", "icon": "📦", "order": 90}
+PNG_RE = re.compile(r"data:image/png;base64,[A-Za-z0-9+/]+=*", re.IGNORECASE)
 
 TITLE_SEPS = (" | ", " – ", " — ", " - ", " · ", " –", " |")
 
@@ -86,117 +75,79 @@ def make_id(url: str) -> str:
     return hashlib.sha1(url.encode("utf-8")).hexdigest()[:12]
 
 
-def category_id(path: list[str]) -> str:
-    if not path:
-        return "other"
-    leaf = path[-1]
-    mapped = CATEGORY_META.get(leaf)
-    if mapped:
-        return leaf if leaf != "home" else "home"
-    slug = re.sub(r"[^a-zA-Z0-9\u4e00-\u9fff]+", "-", leaf).strip("-")
-    return slug or "other"
-
-
-def category_meta(path: list[str]) -> tuple[str, dict]:
-    cid = category_id(path)
-    leaf = path[-1] if path else ""
-    meta = CATEGORY_META.get(leaf, {
-        "label": leaf or FALLBACK_META["label"],
-        "icon": FALLBACK_META["icon"],
-        "order": FALLBACK_META["order"] + len(path),
-    }).copy()
-    if leaf and leaf not in CATEGORY_META:
-        meta["label"] = leaf
-    if not path:
-        meta = FALLBACK_META.copy()
-        cid = "other"
-    return cid, meta
-
-
 def parse_netscape(html_text: str) -> list[dict]:
-    folder_stack: list[str] = []
-    pending_folder: str | None = None
-    items: list[dict] = []
-    seen: set[str] = set()
-
+    # offset 表示此文件夹前有多少条直属书签，可还原文件夹和链接的交错顺序。
+    categories = []
+    stack = []
+    pending = None
+    root = {"id": "root", "label": "未分类", "items": []}
     for match in TOKEN_RE.finditer(html_text):
         kind = match.lastgroup
+        parent = stack[-1] if stack else root
         if kind == "folder":
-            pending_folder = clean_text(match.group("folder_name"))
+            pending = clean_text(match.group("folder_name")) or "未命名文件夹"
         elif kind == "dl_open":
-            if pending_folder:
-                folder_stack.append(pending_folder)
-                pending_folder = None
+            if pending is None:
+                stack.append(parent)
+                continue
+            folder = {
+                "id": f"folder-{len(categories)}",
+                "label": pending,
+                "parentId": parent["id"],
+                "offset": len(parent["items"]),
+                "items": [],
+            }
+            categories.append(folder)
+            stack.append(folder)
+            pending = None
         elif kind == "dl_close":
-            pending_folder = None
-            if folder_stack:
-                folder_stack.pop()
+            pending = None
+            if stack:
+                stack.pop()
         elif kind == "link":
             attrs = parse_attrs(match.group("link_attrs"))
             url = html.unescape(attrs.get("HREF", "")).strip()
-            if not url or url.lower().startswith("javascript:"):
-                continue
-            if url.lower().startswith("place:"):
+            scheme = re.sub(r"[\s\x00-\x1f]", "", url).lower()
+            if not url or scheme.startswith(("javascript:", "place:", "data:", "vbscript:")):
                 continue
             title = clean_text(match.group("link_name"))
             host = host_of(url)
-            item_id = make_id(url)
-            if item_id in seen:
-                continue
-            seen.add(item_id)
-            cid, meta = category_meta(folder_stack)
             add_date = attrs.get("ADD_DATE", "")
-            items.append({
-                "id": item_id,
+            item = {
+                "id": make_id(url),
                 "title": title or host or url,
                 "shortTitle": short_title(title, host),
                 "url": url,
                 "host": host,
                 "addDate": int(add_date) if add_date.isdigit() else None,
-                "categoryId": cid,
-                "categoryLabel": meta["label"],
-                "folderPath": "/".join(folder_stack),
-            })
-    return items
-
-
-def build_payload(items: list[dict], source_name: str) -> dict:
-    grouped: dict[str, dict] = {}
-    for item in items:
-        cid = item["categoryId"]
-        if cid not in grouped:
-            leaf = item["folderPath"].split("/")[-1] if item["folderPath"] else ""
-            _, meta = category_meta(item["folderPath"].split("/") if item["folderPath"] else [])
-            if cid == "other":
-                meta = FALLBACK_META.copy()
-            grouped[cid] = {
-                "id": cid,
-                "label": item["categoryLabel"] or meta["label"],
-                "icon": meta["icon"],
-                "order": meta["order"],
-                "count": 0,
-                "items": [],
             }
-        grouped[cid]["items"].append({
-            "id": item["id"],
-            "title": item["title"],
-            "shortTitle": item["shortTitle"],
-            "url": item["url"],
-            "host": item["host"],
-            "addDate": item["addDate"],
-        })
-        grouped[cid]["count"] += 1
-
-    categories = sorted(grouped.values(), key=lambda c: (c["order"], c["label"]))
-    return {
-        "generatedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "sourceFile": source_name,
-        "total": len(items),
-        "categories": categories,
-    }
+            icon = attrs.get("ICON", "")
+            if PNG_RE.fullmatch(icon):
+                item["icon"] = icon
+            parent["items"].append(item)
+    if root["items"]:
+        categories.insert(0, root)
+    return categories
 
 
-def write_encrypted(payload: dict) -> None:
+def reuse_icons(categories: list[dict]) -> None:
+    # 只复用相同主机的本地 PNG，优先使用本次导出的图标。
+    try:
+        previous = json.loads(SOURCE_JSON.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        previous = {}
+    cached = {}
+    for cat in previous.get("categories", []) + categories:
+        for item in cat["items"]:
+            if item.get("host") and PNG_RE.fullmatch(item.get("icon", "")):
+                cached[item["host"]] = item["icon"]
+    for cat in categories:
+        for item in cat["items"]:
+            if item["host"] in cached:
+                item.setdefault("icon", cached[item["host"]])
+
+
+def write_encrypted(payload: dict, output: Path) -> None:
     """Hand the parsed payload to the Node locker; never write plaintext JS."""
     if not PUBLIC_KEY.is_file():
         raise FileNotFoundError(
@@ -204,11 +155,8 @@ def write_encrypted(payload: dict) -> None:
             "先生成密钥对：node scripts/lock.mjs keygen"
         )
 
-    SOURCE_JSON.parent.mkdir(parents=True, exist_ok=True)
-    SOURCE_JSON.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-
     result = subprocess.run(
-        ["node", str(LOCK_SCRIPT), "encrypt", "--in", "-", "--out", str(OUTPUT_FILE)],
+        ["node", str(LOCK_SCRIPT), "encrypt", "--in", "-", "--out", str(output)],
         input=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
         cwd=ROOT,
         check=False,
@@ -217,7 +165,9 @@ def write_encrypted(payload: dict) -> None:
     if result.returncode != 0:
         message = result.stderr.decode("utf-8", "replace").strip()
         raise RuntimeError(f"加密失败：{message or 'scripts/lock.mjs 退出码 ' + str(result.returncode)}")
-    print(result.stdout.decode("utf-8", "replace").strip())
+    for line in result.stdout.decode("utf-8", "replace").splitlines():
+        if line.startswith("公钥指纹"):
+            print(line)
 
 
 def resolve_input(path_arg: str | None) -> Path:
@@ -241,29 +191,45 @@ def main(argv: list[str] | None = None) -> int:
 
     src = resolve_input(args.html)
     SOURCE_DIR.mkdir(parents=True, exist_ok=True)
-    if src.resolve() != SOURCE_FILE.resolve():
-        shutil.copy2(src, SOURCE_FILE)
-
-    text = SOURCE_FILE.read_text(encoding="utf-8", errors="replace")
+    text = src.read_text(encoding="utf-8", errors="replace")
     if "NETSCAPE-Bookmark-file" not in text and "<DT>" not in text:
         print("警告：文件看起来不像浏览器导出的书签 HTML。", file=sys.stderr)
 
-    items = parse_netscape(text)
-    if not items:
+    categories = parse_netscape(text)
+    total = sum(len(cat["items"]) for cat in categories)
+    if not total:
         print("解析结果为空，请确认导出格式为 Netscape HTML。", file=sys.stderr)
         return 1
 
-    payload = build_payload(items, SOURCE_FILE.name)
+    reuse_icons(categories)
+    payload = {
+        "generatedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "sourceFile": SOURCE_FILE.name,
+        "total": total,
+        "categories": categories,
+    }
     try:
-        write_encrypted(payload)
-    except (FileNotFoundError, RuntimeError) as exc:
+        # 先在同一文件系统中生成完整密文，最后替换线上使用的数据文件。
+        with TemporaryDirectory(prefix=".update-", dir=SOURCE_DIR) as temp:
+            encrypted = Path(temp) / OUTPUT_FILE.name
+            cache = Path(temp) / SOURCE_JSON.name
+            exported = Path(temp) / SOURCE_FILE.name
+            write_encrypted(payload, encrypted)
+            cache.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            cache.chmod(0o600)
+            if src.resolve() != SOURCE_FILE.resolve():
+                shutil.copy2(src, exported)
+                exported.replace(SOURCE_FILE)
+            cache.replace(SOURCE_JSON)
+            encrypted.replace(OUTPUT_FILE)
+    except (OSError, RuntimeError) as exc:
         print(str(exc), file=sys.stderr)
         return 1
 
     print(f"已更新 {payload['total']} 条书签（RSA-OAEP + AES-256-GCM 加密）")
     print(f"源文件：{SOURCE_FILE.relative_to(ROOT)}（本地保留，不提交）")
     for cat in payload["categories"]:
-        print(f"  {cat['icon']} {cat['label']}: {cat['count']}")
+        print(f"  {cat['label']}: {len(cat['items'])}")
     return 0
 
 

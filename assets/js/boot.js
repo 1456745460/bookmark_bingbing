@@ -4,7 +4,11 @@
 
   let saved = false;
   try {
-    saved = Boolean(localStorage.getItem(KEY_STORAGE));
+    const theme = localStorage.getItem("startpage.theme");
+    root.dataset.theme = theme === "light" || theme === "dark"
+      ? theme
+      : window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    saved = Boolean(localStorage.getItem(KEY_STORAGE)) && !sessionStorage.getItem("startpage.locked");
   } catch {
     /* storage unavailable: fall back to showing the lock screen */
   }

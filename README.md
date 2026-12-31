@@ -1,4 +1,4 @@
-# 启页 · 书签导航
+# 启页 · 猫咪手帐
 
 静态书签首页，适合部署到 GitHub Pages，设为浏览器主页。书签数据用 **RSA-OAEP + AES-256-GCM** 混合加密后发布：仓库是公开的，但只有持有私钥的浏览器能读出书签。
 
@@ -51,7 +51,7 @@ python3 scripts/update.py /绝对路径/bookmarks_xxxx.html
 脚本会：
 
 1. 把文件复制到 `source/bookmarks.html`（本地保留，不提交）
-2. 解析 Netscape 书签格式，写 `source/bookmarks.json`（本地保留，不提交）
+2. 解析 Netscape 书签，保留目录原名、层级、顺序和重复收藏，写入 `source/bookmarks.json`（本地保留，不提交）
 3. 调用 `scripts/lock.mjs` 加密，生成 `assets/js/bookmarks.js`
 4. 打印分类统计和公钥指纹
 
@@ -64,6 +64,10 @@ python3 scripts/update.py /绝对路径/bookmarks_xxxx.html
 1. 打开 `keys/private_key.pem`，把整段内容粘贴到输入框；或点「选择 .pem 文件」。
 2. 解锁成功后，私钥保存在本机 `localStorage`（`startpage.privateKey`），下次打开自动解锁。
 3. 需要换私钥或清除本机密钥：设置 → 安全 → 忘记本机私钥并锁定。
+
+点击右上角的锁可临时锁定当前标签页，刷新后仍需输入私钥。其他标签页仍可使用本机保存的私钥自动解锁。
+
+选择父目录可浏览该目录及其子目录。搜索覆盖所有目录，星标和访问记录收在「常用」中。右上角可暂停动效，页面也会遵循系统的减少动态效果设置。
 
 注意：
 
@@ -84,7 +88,7 @@ python3 -m http.server 4173
 
 - `source/bookmarks.html`、`source/bookmarks.json`、`keys/` 均在 `.gitignore`，不会进入仓库。
 - 仓库历史已重写，旧的明文书签提交已删除；如果旧内容曾经被公开抓取或 fork，无法保证第三方没有缓存。
-- 默认使用本地首字母图标，不发起任何第三方图标请求。设置里可手动开启 DuckDuckGo 图标（会把书签域名发给 `icons.duckduckgo.com`）。
+- 导出文件中的 PNG 图标与书签一起加密。更新时会复用本地同一主机的图标。缺失时显示通用网页图标。设置里可开启在线补充，浏览器只会把缺少图标的书签域名发给 `icons.duckduckgo.com`。
 - 页面不加载任何第三方脚本；CSP 只允许同源脚本和样式，`Referrer-Policy` 为 `no-referrer`。
 - 解锁后的私钥留在本机 `localStorage`：这是本机信任模型的一部分，能执行同源 JS 的浏览器扩展或脚本可以读取它。
 - 本地导入（拖入 bookmarks.html）只在解锁后可用，数据只保存在当前浏览器；清除站点数据会一并删除导入内容和私钥。

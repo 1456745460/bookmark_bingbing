@@ -8,6 +8,7 @@ __pycache__/
 # 明文书签数据只在本地保留，绝不提交
 source/bookmarks.html
 source/bookmarks.json
+source/.update-*/
 
 # RSA 私钥
 keys/

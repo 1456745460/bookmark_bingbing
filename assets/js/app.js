@@ -5,7 +5,8 @@
     pins: "startpage.pins",
     freq: "startpage.freq",
     override: "startpage.override",
-    category: "startpage.category",
+    paused: "startpage.paused",
+    locked: "startpage.locked",
     remoteIcons: "startpage.remoteIcons",
   };
 
@@ -16,23 +17,14 @@
     { id: "bing", label: "Bing", url: "https://www.bing.com/search?q=" },
   ];
 
-  const CATEGORY_META = {
-    书签栏: { label: "书签栏", icon: "📌", order: 10 },
-    home: { label: "日常", icon: "🏠", order: 20 },
-    公司: { label: "公司", icon: "🏢", order: 30 },
-    影视: { label: "影视", icon: "🎬", order: 40 },
-    技术: { label: "技术", icon: "🛠️", order: 50 },
-    游戏: { label: "游戏", icon: "🎮", order: 60 },
-    AI: { label: "AI", icon: "✨", order: 70 },
-    机场: { label: "机场", icon: "✈️", order: 80 },
-  };
-  const FALLBACK_META = { label: "其他", icon: "📦", order: 90 };
-  const TITLE_SEPS = [" | ", " – ", " — ", " - ", " · "];
+  const TITLE_SEPS = [" | ", " – ", " — ", " - ", " · ", " –", " |"];
+  const PNG_ICON = /^data:image\/png;base64,[a-z0-9+/]+=*$/i;
 
   const $ = (id) => document.getElementById(id);
   const els = {
     clock: $("clock"),
-    clockRow: $("clockRow"),
+    motionBtn: $("motionBtn"),
+    mobileCats: $("mobileCats"),
     dateText: $("dateText"),
     greeting: $("greeting"),
     q: $("q"),
@@ -70,11 +62,15 @@
   const state = {
     engine: localStorage.getItem(STORAGE.engine) || "bookmarks",
     theme: localStorage.getItem(STORAGE.theme) || "system",
-    category: "书签栏",
+    category: "all",
+    folders: [],
+    groups: [],
+    icons: new Map(),
+    paused: localStorage.getItem(STORAGE.paused) === "1",
     pins: readJson(STORAGE.pins, []),
     freq: readJson(STORAGE.freq, {}),
     query: "",
-    selected: 0,
+    selected: -1,
     visible: [],
     data: null,
     repoData: null,
@@ -101,187 +97,246 @@
     return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
   }
 
+  function setIconButton(button, icon, label) {
+    button.querySelector("use").setAttribute("href", "#" + icon);
+    button.title = label;
+    button.setAttribute("aria-label", label);
+  }
+
   function applyTheme() {
     const theme = resolvedTheme();
     document.documentElement.dataset.theme = theme;
     els.themeSelect.value = state.theme;
-    const isLight = theme === "light";
-    els.themeBtn.textContent = isLight ? "☾" : "☀";
-    els.themeBtn.title = isLight ? "切换深色" : "切换浅色";
-    els.themeBtn.setAttribute("aria-label", els.themeBtn.title);
+    const light = theme === "light";
+    setIconButton(els.themeBtn, light ? "moon" : "sun", light ? "切换深色" : "切换浅色");
+    document.querySelector('meta[name="theme-color"]').content = light ? "#fffaf0" : "#242226";
   }
 
-  function ensureClock() {
-    if (els.clockRow.childElementCount) return;
-    ["h", "h", ":", "m", "m", ":", "s", "s"].forEach((kind) => {
-      if (kind === ":") {
-        const colon = document.createElement("span");
-        colon.className = "clock-colon";
-        colon.setAttribute("aria-hidden", "true");
-        colon.textContent = ":";
-        els.clockRow.appendChild(colon);
-        return;
-      }
-      const digit = document.createElement("span");
-      digit.className = "clock-digit";
-      digit.innerHTML = '<span class="digit-now">0</span><span class="digit-next" aria-hidden="true">0</span>';
-      els.clockRow.appendChild(digit);
-    });
-  }
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
-  function setDigit(el, value) {
-    const current = el.querySelector(".digit-now");
-    if (current.dataset.v === value) return;
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (!current.dataset.v || reduce) {
-      current.textContent = value;
-      current.dataset.v = value;
-      return;
-    }
-    const next = el.querySelector(".digit-next");
-    next.textContent = value;
-    el.classList.remove("is-flip");
-    void el.offsetWidth;
-    el.classList.add("is-flip");
-    window.clearTimeout(el._flipTimer);
-    el._flipTimer = window.setTimeout(() => {
-      current.textContent = value;
-      current.dataset.v = value;
-      el.classList.remove("is-flip");
-    }, 420);
+  function applyMotion() {
+    document.body.classList.toggle("paused", state.paused || reducedMotion.matches);
+    els.motionBtn.hidden = reducedMotion.matches;
+    setIconButton(els.motionBtn, state.paused ? "play" : "pause", state.paused ? "播放动效" : "暂停动效");
   }
 
   function tick() {
     const now = new Date();
-    const hh = String(now.getHours()).padStart(2, "0");
-    const mm = String(now.getMinutes()).padStart(2, "0");
-    const ss = String(now.getSeconds()).padStart(2, "0");
-    ensureClock();
-    els.clock.dateTime = now.toISOString();
-    const stamp = `${hh}${mm}${ss}`;
-    [...els.clockRow.querySelectorAll(".clock-digit")].forEach((el, index) => {
-      setDigit(el, stamp[index]);
-    });
-    const week = "日一二三四五六"[now.getDay()];
-    els.dateText.textContent = `${now.getMonth() + 1}月${now.getDate()}日 星期${week}`;
     const h = now.getHours();
-    els.greeting.textContent = h < 5 ? "夜深了" : h < 11 ? "早上好" : h < 14 ? "中午好" : h < 18 ? "下午好" : "晚上好";
+    els.clock.dateTime = now.toISOString();
+    els.clock.textContent = String(h).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0");
+    els.dateText.textContent = (now.getMonth() + 1) + "月" + now.getDate() + "日　星期" + "日一二三四五六"[now.getDay()];
+    const greeting = h < 5 ? "夜深了" : h < 11 ? "早上好" : h < 14 ? "中午好" : h < 18 ? "下午好" : "晚上好";
+    els.greeting.textContent = greeting + "，冰冰！";
+    window.setTimeout(tick, 60000 - Date.now() % 60000);
   }
 
-  function allItems(data) {
-    return data.categories.flatMap((cat) =>
-      cat.items.map((item) => ({ ...item, categoryId: cat.id, categoryLabel: cat.label, categoryIcon: cat.icon }))
-    );
+  function icon(name) {
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(ns, "svg");
+    const use = document.createElementNS(ns, "use");
+    use.setAttribute("href", "#" + name);
+    svg.setAttribute("aria-hidden", "true");
+    svg.append(use);
+    return svg;
   }
 
-  function flatten(data) {
-    return allItems(data);
+  function element(tag, className, text) {
+    const node = document.createElement(tag);
+    node.className = className;
+    if (text != null) node.textContent = text;
+    return node;
   }
 
-  function iconUrl(host) {
-    return `https://icons.duckduckgo.com/ip3/${encodeURIComponent(host)}.ico`;
+  function safeUrl(url) {
+    return url && !/^(javascript|data|vbscript|place):/i.test(url.replace(/[\s\u0000-\u001f]/g, ""));
   }
 
-  function letterOf(item) {
-    return (item.shortTitle || item.title || "?").trim().charAt(0).toUpperCase();
-  }
-
-  function currentList() {
-    const items = flatten(state.data);
-    const q = state.query.trim().toLowerCase();
-    let list;
-    if (q) {
-      list = items.filter((item) =>
-        [item.title, item.shortTitle, item.host, item.url, item.categoryLabel]
-          .join(" ")
-          .toLowerCase()
-          .includes(q)
-      );
-    } else if (state.category === "freq") {
-      list = items
-        .filter((item) => state.pins.includes(item.id) || state.freq[item.id])
-        .sort((a, b) => {
-          const pin = Number(state.pins.includes(b.id)) - Number(state.pins.includes(a.id));
-          if (pin) return pin;
-          return (state.freq[b.id] || 0) - (state.freq[a.id] || 0);
-        });
-    } else if (state.category !== "all") {
-      list = items.filter((item) => item.categoryId === state.category);
-    } else {
-      list = items;
+  // 旧数据只有平级 categories，缺少 parentId 时作为独立的顶层目录。
+  function indexFolders() {
+    // 本地覆盖数据也可以复用密文中同一主机的图标，避免重复存入 localStorage。
+    state.icons.clear();
+    const sources = state.usingOverride ? [state.repoData, state.data] : [state.data];
+    for (const source of sources) {
+      for (const folder of source.categories) {
+        for (const item of folder.items) {
+          if (item.host && PNG_ICON.test(item.icon)) state.icons.set(item.host, item.icon);
+        }
+      }
     }
-    return list;
+    const folders = state.data.categories.map((folder) => ({ ...folder, children: [] }));
+    const byId = new Map(folders.map((folder) => [folder.id, folder]));
+    const roots = [];
+    for (const folder of folders) {
+      const parent = byId.get(folder.parentId);
+      (parent ? parent.children : roots).push(folder);
+    }
+    state.folders = [];
+    state.groups = [];
+    function visit(folder, ancestors) {
+      folder.path = [...ancestors, folder];
+      state.folders.push(folder);
+      let start = 0;
+      function addLinks(end) {
+        const items = folder.items.slice(start, end).filter((item) => safeUrl(item.url));
+        if (items.length) state.groups.push({ folder, items });
+        start = end;
+      }
+      for (const child of folder.children) {
+        addLinks(child.offset ?? folder.items.length);
+        visit(child, folder.path);
+      }
+      addLinks(folder.items.length);
+    }
+    for (const folder of roots) visit(folder, []);
+    state.category = roots.length === 1 ? roots[0].id : "all";
+    state.query = els.q.value = "";
+  }
+
+  function currentGroups() {
+    const query = state.query.trim().toLowerCase();
+    if (query) {
+      return state.groups.map(({ folder, items }) => {
+        const path = folder.path.map((part) => part.label).join(" /");
+        return { folder, items: items.filter((item) =>
+          [item.title, item.shortTitle, item.url, path].join(" ").toLowerCase().includes(query)
+        ) };
+      }).filter((group) => group.items.length);
+    }
+    if (state.category === "freq") {
+      const unique = new Map();
+      for (const { items } of state.groups) {
+        for (const item of items) {
+          if (state.pins.includes(item.id) || state.freq[item.id]) unique.set(item.id, item);
+        }
+      }
+      const items = [...unique.values()].sort((a, b) => {
+        const pin = Number(state.pins.includes(b.id)) - Number(state.pins.includes(a.id));
+        return pin || (state.freq[b.id] || 0) - (state.freq[a.id] || 0);
+      });
+      return [{ items }];
+    }
+    if (state.category === "all") return state.groups;
+    return state.groups.filter(({ folder }) => folder.path.some((part) => part.id === state.category));
   }
 
   function renderEngines() {
-    els.engines.innerHTML = ENGINES.map(
-      (engine) =>
-        `<button type="button" class="engine${engine.id === state.engine ? " active" : ""}" data-engine="${engine.id}">${engine.label}</button>`
-    ).join("");
-    els.engineSelect.innerHTML = ENGINES.map(
-      (engine) => `<option value="${engine.id}">${engine.label}</option>`
-    ).join("");
-    els.engineSelect.value = state.engine;
+    const selected = ENGINES.find((engine) => engine.id === state.engine) || ENGINES[0];
+    state.engine = selected.id;
+    for (const select of [els.engines, els.engineSelect]) {
+      if (!select.options.length) {
+        for (const engine of ENGINES) select.add(new Option(engine.label, engine.id));
+      }
+      select.value = state.engine;
+    }
+    $("engineLabel").textContent = selected.label;
   }
 
   function renderCats() {
-    const cats = [
-      { id: "all", label: "全部", icon: "✦", count: state.data.total },
-      { id: "freq", label: "常用", icon: "★", count: flatten(state.data).filter((i) => state.pins.includes(i.id) || state.freq[i.id]).length },
-      ...state.data.categories,
-    ];
-    if (!cats.some((c) => c.id === state.category)) {
-      state.category = cats.some((c) => c.id === "书签栏") ? "书签栏" : "all";
+    els.cats.replaceChildren();
+    const searchOption = new Option("搜索结果", "");
+    searchOption.disabled = true;
+    searchOption.hidden = true;
+    els.mobileCats.replaceChildren(searchOption);
+    function addCategory(parent, id, label, symbol, depth) {
+      const button = element("button", "category");
+      button.type = "button";
+      button.dataset.cat = id;
+      button.append(icon(symbol), element("span", "", label));
+      parent.append(button);
+      els.mobileCats.add(new Option("　".repeat(depth) + label, id));
     }
-    els.cats.innerHTML = cats
-      .map(
-        (cat) =>
-          `<button type="button" class="chip${cat.id === state.category ? " active" : ""}" data-cat="${cat.id}">${cat.icon || ""} ${cat.label}<span> ${cat.count ?? cat.items?.length ?? ""}</span></button>`
-      )
-      .join("");
-    queueMicrotask(() => {
-      els.cats.querySelector(".chip.active")?.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
-    });
+    addCategory(els.cats, "freq", "常用", "star", 0);
+    const roots = state.folders.filter((folder) => folder.path.length === 1);
+    if (roots.length > 1) addCategory(els.cats, "all", "全部", "bookmark", 0);
+    function addFolder(parent, folder) {
+      const depth = folder.path.length - 1;
+      addCategory(parent, folder.id, folder.label, depth ? "folder" : "bookmark", depth);
+      if (folder.children.length) {
+        const children = element("div", "children");
+        parent.append(children);
+        for (const child of folder.children) addFolder(children, child);
+      }
+    }
+    for (const root of roots) addFolder(els.cats, root);
   }
 
-  function renderGrid() {
-    const list = currentList();
-    state.visible = list;
-    if (state.selected >= list.length) state.selected = Math.max(0, list.length - 1);
-    if (!list.length) {
-      els.grid.innerHTML = `<div class="empty">没有匹配的书签。回车可以用当前引擎搜索网页。</div>`;
-      els.status.textContent = state.query ? `未找到「${state.query}」` : "这个分类还是空的";
-      return;
-    }
-    els.status.textContent = state.query
-      ? `找到 ${list.length} 条`
-      : `${list.length} 个站点`;
-    els.grid.innerHTML = list
-      .map((item, index) => {
-        const pinned = state.pins.includes(item.id);
-        const host = item.host || "";
-        const icon =
-          state.remoteIcons && host
-            ? `<img class="favicon" src="${iconUrl(host)}" alt="" data-letter="${escapeHtml(letterOf(item))}" referrerpolicy="no-referrer">`
-            : `<span class="letter">${escapeHtml(letterOf(item))}</span>`;
-        return `<a class="card${index === state.selected ? " active" : ""}" href="${item.url}" data-id="${item.id}" data-index="${index}" title="${escapeHtml(item.title)}">
-          ${icon}
-          <span class="card-text">
-            <b>${escapeHtml(item.shortTitle || item.title)}</b>
-            <small>${escapeHtml(host || item.categoryLabel)}</small>
-          </span>
-          <button class="pin${pinned ? " on" : ""}" type="button" data-pin="${item.id}" title="固定到常用" aria-label="固定">${pinned ? "★" : "☆"}</button>
-        </a>`;
-      })
-      .join("");
+  function siteIcon(item) {
+    const embedded = PNG_ICON.test(item.icon) ? item.icon : state.icons.get(item.host);
+    const remote = state.remoteIcons && item.host;
+    if (!embedded && !remote) return icon("web");
+    const img = new Image(32, 32);
+    img.alt = "";
+    img.loading = "lazy";
+    img.referrerPolicy = "no-referrer";
+    img.onerror = () => img.replaceWith(icon("web"));
+    img.src = embedded || "https://icons.duckduckgo.com/ip3/" + encodeURIComponent(item.host) + ".ico";
+    return img;
   }
 
-  function escapeHtml(value) {
-    return String(value || "")
-      .replaceAll("&", "&amp;")
-      .replaceAll("<", "&lt;")
-      .replaceAll(">", "&gt;")
-      .replaceAll('"', "&quot;");
+  function makeCard(item, index) {
+    const card = element("div", "card color-" + (index % 12));
+    const link = element("a", "site");
+    link.href = item.url;
+    link.dataset.index = index;
+    link.title = item.title + (item.host ? " · " + item.host : "");
+    const label = item.shortTitle || item.title || item.host;
+    link.append(siteIcon(item), element("span", "site-name", label));
+    const pin = element("button", "pin");
+    pin.type = "button";
+    pin.dataset.pin = item.id;
+    pin.append(icon("star"));
+    const pinned = state.pins.includes(item.id);
+    pin.title = pinned ? "取消固定" : "固定到常用";
+    pin.setAttribute("aria-label", pin.title + " · " + label);
+    pin.setAttribute("aria-pressed", String(pinned));
+    card.append(link, pin);
+    return card;
+  }
+
+  function renderGrid(animate = false) {
+    const groups = currentGroups();
+    const query = state.query.trim();
+    for (const button of els.cats.querySelectorAll("button")) {
+      button.setAttribute("aria-pressed", String(!query && button.dataset.cat === state.category));
+    }
+    els.mobileCats.value = query ? "" : state.category;
+    state.visible = [];
+    state.selected = -1;
+    const content = document.createDocumentFragment();
+    for (const { folder, items } of groups) {
+      if (!items.length) continue;
+      if (folder && (query || folder.id !== state.category)) {
+        const heading = element("h2", "group-title");
+        const path = folder.path.map((part) => part.label).join(" / ");
+        const jump = element("button", "", query ? path : folder.label);
+        jump.dataset.cat = folder.id;
+        jump.title = path;
+        jump.prepend(icon("folder"));
+        heading.append(jump, element("small", "", items.length));
+        content.append(heading);
+      }
+      const grid = element("div", "tiles");
+      for (const item of items) {
+        grid.append(makeCard(item, state.visible.length));
+        state.visible.push(item);
+      }
+      content.append(grid);
+    }
+    if (!state.visible.length) {
+      let msg = "此文件夹中没有书签";
+      if (query) msg = "没有匹配的书签，按回车搜索网页";
+      else if (state.category === "freq") msg = "点击书签上的星星固定到这里，打开过的书签也会出现在这里。";
+      content.append(element("p", "empty", msg));
+    }
+    els.status.textContent = query ? "找到 " + state.visible.length + " 条书签" : "";
+    els.grid.replaceChildren(content);
+    if (animate && !document.body.classList.contains("paused")) {
+      [...els.grid.querySelectorAll(".card")].slice(0,12).forEach((card, i) => {
+        card.animate([{ opacity: 0, transform: "translateY(12px)" }, { opacity: 1, transform: "none" }],
+          { duration: 300, delay: i * 22, easing: "ease-out", fill: "backwards" });
+      });
+    }
   }
 
   function renderMeta() {
@@ -291,17 +346,16 @@
   }
 
   function render() {
+    indexFolders();
     renderEngines();
     renderCats();
-    renderGrid();
+    renderGrid(true);
     renderMeta();
   }
 
-  function openItem(item) {
-    if (!item) return;
+  function recordVisit(item) {
     state.freq[item.id] = (state.freq[item.id] || 0) + 1;
     writeJson(STORAGE.freq, state.freq);
-    window.location.href = item.url;
   }
 
   function searchWeb(query) {
@@ -318,7 +372,8 @@
       state.pins.unshift(id);
     }
     writeJson(STORAGE.pins, state.pins);
-    render();
+    renderGrid();
+    [...els.grid.querySelectorAll(".pin")].find((button) => button.dataset.pin === id)?.focus({ preventScroll: true });
   }
 
   function setEngine(id) {
@@ -329,9 +384,11 @@
 
   function setCategory(id) {
     state.category = id;
-    localStorage.setItem(STORAGE.category, id);
-    state.selected = 0;
-    render();
+    state.query = els.q.value = "";
+    renderGrid(true);
+    if (document.querySelector(".library").getBoundingClientRect().top < 0) {
+      document.querySelector(".library").scrollIntoView({ block: "start" });
+    }
   }
 
   function cycleTheme() {
@@ -339,8 +396,6 @@
     localStorage.setItem(STORAGE.theme, state.theme);
     applyTheme();
   }
-
-  let clockStarted = false;
 
   function applyOverride() {
     const override = readJson(STORAGE.override, null);
@@ -363,7 +418,7 @@
       return false;
     }
     const saved = window.STARTPAGE_LOCK.readSavedKey();
-    if (!saved) return false;
+    if (!saved || sessionStorage.getItem(STORAGE.locked)) return false;
     try {
       const data = await window.STARTPAGE_LOCK.decryptData(saved, window.BOOKMARKS_LOCKED);
       state.data = data;
@@ -409,8 +464,8 @@
     if (window.BOOKMARKS_LOCKED?.keyFingerprint) {
       els.lockFp.textContent = window.BOOKMARKS_LOCKED.keyFingerprint;
     }
-    const saved = Boolean(window.STARTPAGE_LOCK?.readSavedKey());
-    els.lockHint.textContent = saved ? "本机保存的私钥无法解锁，请输入新的私钥" : "输入 RSA 私钥解锁本页";
+    const saved = Boolean(code && window.STARTPAGE_LOCK?.readSavedKey());
+    els.lockHint.textContent = saved ? "本机保存的私钥无法解锁，请输入新的私钥" : "使用本机的 RSA 私钥打开启页";
     setLockMessage(lockMessage(code));
     if (!isCoarsePointer()) requestAnimationFrame(() => els.keyInput.focus());
   }
@@ -419,6 +474,9 @@
     delete document.documentElement.dataset.savedKey;
     document.body.classList.remove("locked");
     els.lock.hidden = true;
+    sessionStorage.removeItem(STORAGE.locked);
+    document.querySelector(".hero").append(document.querySelector(".kitty"));
+    tick();
     applyOverride();
     renderSecurity();
   }
@@ -434,13 +492,12 @@
     els.forgetKey.hidden = !saved;
   }
 
-  function startClock() {
-    if (clockStarted) return;
-    clockStarted = true;
-    loopClock();
-  }
-
   async function unlockWith(pem) {
+    if (els.unlockBtn.disabled) return;
+    if (!window.STARTPAGE_LOCK?.supports() || !window.BOOKMARKS_LOCKED) {
+      setLockMessage(lockMessage(state.unlockError));
+      return;
+    }
     const key = window.STARTPAGE_LOCK.normalize(pem);
     if (!key) {
       setLockMessage("请粘贴私钥 PEM，或选择 .pem 文件。");
@@ -450,7 +507,7 @@
       setLockMessage(lockMessage("BAD_PEM"));
       return;
     }
-    els.unlockBtn.disabled = true;
+    els.unlockBtn.disabled = els.keyFileBtn.disabled = true;
     const label = els.unlockBtn.textContent;
     els.unlockBtn.textContent = "解锁中…";
     setLockMessage("");
@@ -462,14 +519,16 @@
       state.locked = false;
       state.unlockError = "";
       els.keyInput.value = "";
+      if (!document.body.classList.contains("paused")) {
+        await els.lock.animate([{ opacity: 1 }, { opacity: 0, transform: "translateY(-12px)" }], { duration: 160 }).finished;
+      }
       unlockUI();
-      startClock();
       render();
       if (!isCoarsePointer()) els.q.focus();
     } catch (error) {
       setLockMessage(lockMessage(error.code) || "解锁失败，请检查私钥。");
     } finally {
-      els.unlockBtn.disabled = false;
+      els.unlockBtn.disabled = els.keyFileBtn.disabled = false;
       els.unlockBtn.textContent = label;
     }
   }
@@ -520,84 +579,88 @@
     }
   }
 
-  function categoryMeta(path) {
-    if (!path.length) return { id: "other", ...FALLBACK_META };
-    const leaf = path[path.length - 1];
-    const meta = CATEGORY_META[leaf];
-    if (meta) return { id: leaf === "home" ? "home" : leaf, ...meta };
-    return { id: leaf.replace(/[^\w\u4e00-\u9fff]+/g, "-") || "other", label: leaf, icon: FALLBACK_META.icon, order: FALLBACK_META.order };
-  }
-
   async function parseNetscape(htmlText) {
-    const tokenRe =
-      /(?<folder><DT>\s*<H3(?<folder_attrs>[^>]*)>(?<folder_name>.*?)<\/H3>)|(?<link><DT>\s*<A(?<link_attrs>[^>]*)>(?<link_name>.*?)<\/A>)|(?<dl_open><DL\b[^>]*>)|(?<dl_close><\/DL>)/gi;
-    const folderStack = [];
+    const tokenRe = /<DT>\s*<H3\b[^>]*>(?<folder>.*?)<\/H3>|<DT>\s*<A\b(?<attrs>[^>]*)>(?<name>.*?)<\/A>|(?<open><DL\b[^>]*>)|<\/DL>/gis;
+    const stack = [];
+    const root = { id: "root", label: "未分类", items: [] };
+    const categories = [];
     let pending = null;
-    const grouped = new Map();
-    const seen = new Set();
-    let match;
-    while ((match = tokenRe.exec(htmlText))) {
-      const g = match.groups;
-      if (g.folder) pending = cleanText(g.folder_name);
-      else if (g.dl_open) {
-        if (pending) {
-          folderStack.push(pending);
-          pending = null;
+    let total = 0;
+    for (const match of htmlText.matchAll(tokenRe)) {
+      const { folder, open, attrs, name } = match.groups;
+      const parent = stack[stack.length - 1] || root;
+      if (folder !== undefined) {
+        pending = cleanText(folder) || "未命名文件夹";
+      } else if (open) {
+        if (pending === null) {
+          stack.push(parent);
+          continue;
         }
-      } else if (g.dl_close) {
+        const child = {
+          id: "folder-" + categories.length,
+          label: pending,
+          parentId: parent.id,
+          offset: parent.items.length,
+          items: [],
+        };
+        categories.push(child);
+        stack.push(child);
         pending = null;
-        folderStack.pop();
-      } else if (g.link) {
-        const attrs = parseAttrs(g.link_attrs);
-        const url = decodeHtml(attrs.HREF || "").trim();
-        if (!url || url.toLowerCase().startsWith("javascript:") || url.toLowerCase().startsWith("place:")) continue;
-        const title = cleanText(g.link_name);
+      } else if (attrs !== undefined) {
+        const data = parseAttrs(attrs);
+        const url = decodeHtml(data.HREF || "").trim();
+        if (!safeUrl(url)) continue;
+        const title = cleanText(name);
         const host = hostOf(url);
-        const id = await sha1(url);
-        if (seen.has(id)) continue;
-        seen.add(id);
-        const meta = categoryMeta(folderStack);
-        if (!grouped.has(meta.id)) {
-          grouped.set(meta.id, { id: meta.id, label: meta.label, icon: meta.icon, order: meta.order, count: 0, items: [] });
-        }
-        const cat = grouped.get(meta.id);
-        cat.items.push({
-          id,
-          title: title || host || url,
-          shortTitle: shortTitle(title, host),
-          url,
-          host,
-          addDate: /^\d+$/.test(attrs.ADD_DATE || "") ? Number(attrs.ADD_DATE) : null,
-        });
-        cat.count += 1;
+        const item = {
+          id: await sha1(url), title: title || host || url,
+          shortTitle: shortTitle(title, host), url, host,
+          addDate: /^\d+$/.test(data.ADD_DATE) ? Number(data.ADD_DATE) : null,
+        };
+        if (PNG_ICON.test(data.ICON)) item.icon = data.ICON;
+        parent.items.push(item);
+        total++;
+      } else {
+        pending = null;
+        stack.pop();
       }
     }
-    const categories = [...grouped.values()].sort((a, b) => a.order - b.order || a.label.localeCompare(b.label, "zh"));
-    return {
-      generatedAt: new Date().toISOString(),
-      sourceFile: "local-import.html",
-      total: categories.reduce((sum, cat) => sum + cat.count, 0),
-      categories,
-    };
+    if (root.items.length) categories.unshift(root);
+    return { generatedAt: new Date().toISOString(), sourceFile: "local-import.html", total, categories };
   }
 
+  let importing = false;
   async function importHtmlFile(file) {
-    if (state.locked || !state.data) return;
-    const text = await file.text();
-    if (!text.includes("<DT>") && !text.includes("NETSCAPE-Bookmark-file")) {
-      alert("这不像浏览器导出的书签 HTML。请在浏览器里：书签管理器 → 导出。");
-      return;
+    if (state.locked || importing) return;
+    importing = true;
+    $("importBtn").disabled = true;
+    try {
+      const payload = await parseNetscape(await file.text());
+      if (!payload.total) {
+        alert("没有解析到书签，请选择浏览器导出的 HTML 文件。");
+        return;
+      }
+      writeJson(STORAGE.override, payload);
+      applyOverride();
+      render();
+      els.drawer.close();
+      window.scrollTo(0, 0);
+    } catch {
+      alert("导入失败，请检查文件内容和浏览器可用存储空间。");
+    } finally {
+      importing = false;
+      $("importBtn").disabled = false;
     }
-    const payload = await parseNetscape(text);
-    if (!payload.total) {
-      alert("没有解析到书签。");
-      return;
-    }
-    writeJson(STORAGE.override, payload);
-    applyOverride();
-    state.category = payload.categories.some((c) => c.id === "书签栏") ? "书签栏" : "all";
-    render();
-    els.drawer.hidden = true;
+  }
+
+  function moveSelection(direction) {
+    if (!state.visible.length) return;
+    const links = els.grid.querySelectorAll(".site");
+    links[state.selected]?.classList.remove("selected");
+    state.selected = Math.min(links.length - 1, Math.max(0, state.selected + direction));
+    const link = links[state.selected];
+    link.classList.add("selected");
+    link.scrollIntoView({ block: "nearest" });
   }
 
   function bind() {
@@ -609,9 +672,12 @@
     els.keyFile.addEventListener("change", async () => {
       const file = els.keyFile.files?.[0];
       if (!file) return;
-      els.keyInput.value = await file.text();
       els.keyFile.value = "";
-      unlockWith(els.keyInput.value);
+      try {
+        await unlockWith(await file.text());
+      } catch {
+        setLockMessage("无法读取私钥文件，请重新选择。");
+      }
     });
     els.keyInput.addEventListener("keydown", (event) => {
       if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
@@ -636,65 +702,49 @@
     els.form.addEventListener("submit", (event) => {
       event.preventDefault();
       const query = els.q.value.trim();
-      const item = state.visible[state.selected];
-      if (state.engine === "bookmarks") {
-        if (item) openItem(item);
-        else if (query) searchWeb(query);
-      } else if (query) {
+      const item = state.visible[Math.max(0, state.selected)];
+      if (query && (state.engine !== "bookmarks" || !item)) {
         searchWeb(query);
       } else if (item) {
-        openItem(item);
+        recordVisit(item);
+        window.location.href = item.url;
       }
     });
-
     els.q.addEventListener("input", () => {
       state.query = els.q.value;
-      state.selected = 0;
       renderGrid();
     });
-
-    els.engines.addEventListener("click", (event) => {
-      const btn = event.target.closest("[data-engine]");
-      if (btn) setEngine(btn.dataset.engine);
+    els.engines.addEventListener("change", () => {
+      setEngine(els.engines.value);
+      els.q.focus();
     });
-
-    els.cats.addEventListener("click", (event) => {
-      const btn = event.target.closest("[data-cat]");
-      if (btn) setCategory(btn.dataset.cat);
-    });
-
-    els.grid.addEventListener("click", (event) => {
+    els.mobileCats.addEventListener("change", () => setCategory(els.mobileCats.value));
+    document.querySelector(".library").addEventListener("click", (event) => {
+      const category = event.target.closest("[data-cat]");
+      if (category) return setCategory(category.dataset.cat);
       const pin = event.target.closest("[data-pin]");
       if (pin) return togglePin(pin.dataset.pin, event);
-      const card = event.target.closest(".card");
-      if (!card) return;
-      const item = state.visible[Number(card.dataset.index)];
-      if (item) {
-        event.preventDefault();
-        openItem(item);
-      }
+      const link = event.target.closest(".site");
+      if (link) recordVisit(state.visible[Number(link.dataset.index)]);
     });
 
-    els.grid.addEventListener("error", (event) => {
-      const img = event.target;
-      if (img.classList.contains("favicon")) {
-        const letter = document.createElement("span");
-        letter.className = "letter";
-        letter.textContent = img.dataset.letter || "#";
-        img.replaceWith(letter);
-      }
-    }, true);
-
+    els.motionBtn.addEventListener("click", () => {
+      state.paused = !state.paused;
+      localStorage.setItem(STORAGE.paused, state.paused ? "1" : "0");
+      applyMotion();
+    });
+    reducedMotion.addEventListener("change", applyMotion);
     els.themeBtn.addEventListener("click", cycleTheme);
-    els.settingsBtn.addEventListener("click", () => {
-      els.drawer.hidden = false;
+    $("lockBtn").addEventListener("click", () => {
+      sessionStorage.setItem(STORAGE.locked, "1");
+      window.location.reload();
     });
-    els.closeDrawer.addEventListener("click", () => {
-      els.drawer.hidden = true;
-    });
+    els.settingsBtn.addEventListener("click", () => els.drawer.showModal());
+    els.closeDrawer.addEventListener("click", () => els.drawer.close());
     els.drawer.addEventListener("click", (event) => {
-      if (event.target === els.drawer) els.drawer.hidden = true;
+      if (event.target === els.drawer) els.drawer.close();
     });
+    $("importBtn").addEventListener("click", () => els.fileInput.click());
     els.engineSelect.addEventListener("change", () => setEngine(els.engineSelect.value));
     els.themeSelect.addEventListener("change", () => {
       state.theme = els.themeSelect.value;
@@ -713,28 +763,25 @@
     });
 
     document.addEventListener("keydown", (event) => {
-      if (state.locked) return;
-      if (event.key === "/" && document.activeElement !== els.q && !event.metaKey && !event.ctrlKey) {
+      if (state.locked || els.drawer.open || event.isComposing || event.keyCode === 229) return;
+      const mod = event.metaKey || event.ctrlKey;
+      if ((event.key === "/" && !mod && event.target !== els.q) || (mod && event.key.toLowerCase() === "k")) {
         event.preventDefault();
         els.q.focus();
         els.q.select();
       } else if (event.key === "Escape") {
-        els.drawer.hidden = true;
+        if (els.q.value) {
+          state.query = els.q.value = "";
+          renderGrid();
+        }
         els.q.blur();
-      } else if (event.key === "ArrowDown") {
-        event.preventDefault();
-        state.selected = Math.min(state.visible.length - 1, state.selected + 1);
-        renderGrid();
-        els.grid.querySelector(".card.active")?.scrollIntoView({ block: "nearest" });
-      } else if (event.key === "ArrowUp") {
-        event.preventDefault();
-        state.selected = Math.max(0, state.selected - 1);
-        renderGrid();
-        els.grid.querySelector(".card.active")?.scrollIntoView({ block: "nearest" });
-      } else if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
-        event.preventDefault();
-        els.q.focus();
-        els.q.select();
+      } else if (event.target === els.q || event.target === document.body) {
+        if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+          event.preventDefault();
+          moveSelection(event.key === "ArrowDown" ? 1 : -1);
+        } else if (event.key === "Enter" && event.target === document.body && state.selected >= 0) {
+          els.form.requestSubmit();
+        }
       }
     });
 
@@ -766,31 +813,20 @@
     });
 
     window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme);
-    window.matchMedia("(max-width: 720px)").addEventListener("change", setPlaceholder);
   }
 
   function isCoarsePointer() {
     return window.matchMedia("(pointer: coarse)").matches || window.matchMedia("(max-width: 720px)").matches;
   }
 
-  function setPlaceholder() {
-    els.q.placeholder = isCoarsePointer() ? "搜索书签或网页" : "搜索书签，或直接回车搜索网页";
-  }
-
-  function loopClock() {
-    tick();
-    window.setTimeout(loopClock, 1000 - (Date.now() % 1000));
-  }
-
   async function init() {
     els.remoteIcons.checked = state.remoteIcons;
     applyTheme();
     bind();
-    setPlaceholder();
+    applyMotion();
     const unlocked = await loadData();
     if (unlocked) {
       unlockUI();
-      startClock();
       render();
       if (!isCoarsePointer()) els.q.focus();
     } else {

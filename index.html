@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="dark light" />
-    <meta name="theme-color" content="#12100d" />
+    <meta name="theme-color" content="#fffaf0" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="mobile-web-app-capable" content="yes" />
@@ -14,7 +14,7 @@
       http-equiv="Content-Security-Policy"
       content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://icons.duckduckgo.com; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'"
     />
-    <title>启页 · 书签导航</title>
+    <title>启页 · 猫咪手帐</title>
     <meta name="description" content="个人书签导航首页，支持搜索、分类，以及用浏览器导出的 HTML 更新。" />
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./favicon.svg" />
@@ -22,87 +22,103 @@
     <script src="./assets/js/boot.js"></script>
   </head>
   <body class="locked">
-    <div class="bg" aria-hidden="true"></div>
+    <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+      <symbol id="star" viewBox="0 0 24 24"><path d="m12 2 3 6.5 7 1-5 5 1 7-6-3.4-6 3.4 1-7-5-5 7-1Z"/></symbol>
+      <symbol id="folder" viewBox="0 0 24 24"><path d="M2 7V5a2 2 0 0 1 2-2h5l3 3h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2ZM2 10h20"/></symbol>
+      <symbol id="bookmark" viewBox="0 0 24 24"><path d="M5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16l-7-4Z"/></symbol>
+      <symbol id="web" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4" ry="10"/><path d="M2 12h20"/></symbol>
+      <symbol id="padlock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></symbol>
+      <symbol id="pause" viewBox="0 0 24 24"><path stroke-width="3" d="M8 5v14m8-14v14"/></symbol>
+      <symbol id="play" viewBox="0 0 24 24"><path d="M6 4v16l14-8Z"/></symbol>
+      <symbol id="moon" viewBox="0 0 24 24"><path d="M21 13a9 9 0 1 1-10-10 7.5 7.5 0 0 0 10 10Z"/></symbol>
+      <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></symbol>
+    </svg>
+    <header class="topbar">
+      <div class="brand"><img src="./favicon.svg" alt="" width="36" height="36" />启页</div>
+      <div class="top-actions">
+        <button class="icon-btn" id="motionBtn" type="button" aria-label="暂停动效"><svg><use href="#pause"/></svg></button>
+        <button class="icon-btn" id="themeBtn" type="button" aria-label="切换深色"><svg><use href="#moon"/></svg></button>
+        <button class="icon-btn" id="lockBtn" type="button" title="锁定本页，需重新输入私钥" aria-label="锁定本页"><svg><use href="#padlock"/></svg></button>
+        <button class="icon-btn" id="settingsBtn" type="button" title="设置与导入" aria-label="设置与导入">
+          <svg viewBox="0 0 24 24"><path d="M3 7h3m6 0h9M3 17h9m6 0h3"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/></svg>
+        </button>
+      </div>
+    </header>
 
     <section class="lock" id="lock" aria-labelledby="lockTitle">
       <div class="lock-inner">
-        <div class="lock-brand">
-          <span class="brand-mark" aria-hidden="true"></span>
-          <div><strong>启页</strong><span>书签导航</span></div>
-        </div>
+        <svg class="kitty" viewBox="0 0 360 170" aria-hidden="true" stroke="#242123" fill="#242123" stroke-width="2.5">
+          <g class="sunny">
+            <path d="M60 28v6m0 58v6M25 63h6m58 0h6M35 38l5 5m40 40 5 5M35 88l5-5m40-40 5-5"/>
+            <circle cx="60" cy="63" r="22" fill="#ffda57"/>
+            <path d="M53 57v6m14-6v6m-14 7q7 7 14 0" fill="none"/>
+          </g>
+          <g class="cat">
+            <path class="tail" d="M226 141C312 157 262 46 318 51" fill="none" stroke-width="17"/>
+            <path d="M116 155C88 146 83 119 101 94L104 45Q106 37 115 46L142 69Q157 65 173 69L204 43Q213 39 212 51L211 93C254 87 278 120 274 159L112 159Z"/>
+            <g class="eyes" stroke="none">
+              <circle cx="133" cy="103" r="14" fill="#fffcf0"/><circle cx="176" cy="103" r="14" fill="#fffcf0"/>
+              <g class="pupils">
+                <circle cx="129" cy="100" r="6"/><circle cx="172" cy="100" r="6"/>
+                <circle cx="127" cy="97" r="1.7" fill="white"/><circle cx="170" cy="97" r="1.7" fill="white"/>
+              </g>
+            </g>
+            <path d="M150 116Q154 114 159 116L155 120Z" fill="#f9a99d" stroke="none"/>
+            <path d="M144 123Q150 128 155 120Q160 128 165 123" fill="none" stroke="#fffcf0" stroke-width="1.6"/>
+            <path d="M112 117 76 109M113 124 74 127M194 115 232 107M194 123 234 127"/>
+            <circle cx="121" cy="157" r="14" fill="#fffcf1"/><circle cx="203" cy="157" r="14" fill="#fffcf1"/>
+            <path d="M117 152v6m8-6v6m74-6v6m8-6v6" stroke-width="1.7"/>
+          </g>
+          <path class="sparkle" fill="#c3adff" d="M240 27Q243 44 255 46Q242 48 240 66Q237 48 226 46Q237 44 240 27Z"/>
+          <path d="M80 94Q71 93 66 97M89 86 84 80M323 89 338 82M324 96 338 100"/>
+        </svg>
         <form class="lock-card" id="unlockForm" novalidate>
-          <div class="lock-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24"><rect x="4.5" y="10.5" width="15" height="10" rx="2.4" /><path d="M8 10.5V7.8a4 4 0 0 1 8 0v2.7" /><path d="M12 14.4v2.4" /></svg>
-          </div>
-          <h1 id="lockTitle">书签已加密</h1>
-          <p class="lock-sub" id="lockHint">输入 RSA 私钥解锁本页</p>
+          <h1 id="lockTitle"><svg><use href="#padlock"/></svg>解锁书签</h1>
+          <p id="lockHint">使用本机的 RSA 私钥打开启页</p>
           <p class="lock-msg" id="lockMsg" role="alert" hidden></p>
-          <label class="lock-field" for="keyInput">
-            <span>私钥（PEM）</span>
-            <textarea id="keyInput" name="key" rows="4" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="-----BEGIN PRIVATE KEY-----&#10;…&#10;-----END PRIVATE KEY-----"></textarea>
+          <button class="file-btn" id="keyFileBtn" type="button"><svg><use href="#folder"/></svg>选择 .pem 文件</button>
+          <input id="keyFile" type="file" accept=".pem,.key,.txt,text/plain" hidden />
+          <label class="field" for="keyInput">或粘贴私钥（PEM）
+            <textarea id="keyInput" rows="3" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="-----BEGIN PRIVATE KEY-----&#10;…&#10;-----END PRIVATE KEY-----"></textarea>
           </label>
-          <div class="lock-actions">
-            <button class="text-btn" id="keyFileBtn" type="button">选择 .pem 文件</button>
-            <button class="primary-btn" id="unlockBtn" type="submit">解锁</button>
-            <input id="keyFile" type="file" accept=".pem,.key,.txt,text/plain" hidden />
-          </div>
-          <p class="lock-note">私钥只保存在这台设备的浏览器里，不会上传。<br />数据用 RSA-OAEP-256 + AES-256-GCM 加密，公钥指纹 <span id="lockFp">—</span>。</p>
+          <button class="primary-btn" id="unlockBtn" type="submit">解锁</button>
+          <p class="lock-note">私钥只保存在本机浏览器中<br/>公钥指纹 <code id="lockFp">—</code></p>
         </form>
       </div>
     </section>
     <div class="drop-mask" id="dropMask" hidden>
-      <div class="drop-card">
-        <p>松开以导入书签 HTML</p>
-        <span>Chrome / Edge / Firefox 导出的书签文件</span>
-      </div>
+      <div class="drop-card">松开以导入书签 HTML</div>
     </div>
-
-    <header class="topbar">
-      <div class="brand">
-        <span class="brand-mark" aria-hidden="true"></span>
-        <div>
-          <strong>启页</strong>
-          <span id="sourceHint">书签导航</span>
-        </div>
-      </div>
-      <div class="top-actions">
-        <button class="icon-btn" id="themeBtn" type="button" title="切换深色" aria-label="切换深色">☾</button>
-        <button class="icon-btn" id="settingsBtn" type="button" title="设置与导入" aria-label="打开设置">⚙</button>
-      </div>
-    </header>
 
     <main class="shell">
       <section class="hero">
-        <time id="clock" class="clock" datetime="">
-          <span class="clock-scan" aria-hidden="true"></span>
-          <span class="clock-row" id="clockRow"></span>
-        </time>
-        <p class="date-line"><span id="greeting">你好</span><span class="dot">·</span><span id="dateText"></span></p>
-        <form class="search" id="searchForm" autocomplete="off" action="#">
-          <label class="sr-only" for="q">搜索书签或网页</label>
-          <input id="q" name="q" type="search" enterkeyhint="search" placeholder="搜索书签或网页" />
-          <kbd class="hint-key">/</kbd>
+        <div class="date-line"><time id="clock"></time><span id="dateText"></span></div>
+        <h1 id="greeting">你好，冰冰！</h1>
+        <form class="search" id="searchForm" autocomplete="off" role="search">
+          <label class="engine"><span id="engineLabel">书签</span>
+            <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+            <select id="engines" aria-label="搜索引擎"></select>
+          </label>
+          <input id="q" name="q" type="search" enterkeyhint="search" placeholder="搜索书签或网页" aria-label="搜索书签或网页" />
+          <button type="submit" aria-label="搜索"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg></button>
         </form>
-        <div class="engines" id="engines" role="tablist" aria-label="搜索引擎"></div>
       </section>
-
-      <div class="tools">
-        <nav class="cats" id="cats" aria-label="书签分类"></nav>
+      <div class="library">
+        <nav id="cats" aria-label="书签目录"></nav>
+        <select id="mobileCats" aria-label="书签目录"></select>
+        <div class="content">
+          <p id="status" role="status"></p>
+          <div id="grid"></div>
+        </div>
       </div>
-      <p class="status" id="status"></p>
-      <section class="grid" id="grid" aria-live="polite"></section>
     </main>
-
     <footer class="foot">
-      <span class="desk-only">↑↓ 选择</span>
-      <span class="desk-only">Enter 打开</span>
-      <span class="desk-only">/ 搜索</span>
-      <span class="desk-only">把最新的 bookmarks.html 拖到页面上即可临时更新</span>
-      <span class="mobile-only">点分类筛选 · 点星星固定常用 · 设置里可导入书签</span>
+      <span id="sourceHint"></span>
+      <span class="shortcuts">/ 搜索　↑ ↓ 选择　Enter 打开</span>
     </footer>
 
-    <aside class="drawer" id="drawer" hidden>
-      <div class="drawer-panel" role="dialog" aria-labelledby="drawerTitle">
+    <dialog class="drawer" id="drawer" aria-labelledby="drawerTitle">
+      <div class="drawer-panel">
         <header>
           <h2 id="drawerTitle">设置</h2>
           <button class="icon-btn" id="closeDrawer" type="button" aria-label="关闭">✕</button>
@@ -127,20 +143,18 @@
         </div>
         <label class="switch-field">
           <input id="remoteIcons" type="checkbox" />
-          <span>加载网站图标<em>会向 icons.duckduckgo.com 暴露书签域名，默认关闭</em></span>
+          <span>在线补充缺失的网站图标<em>优先用加密包内的真实图标。开启后向 icons.duckduckgo.com 查询缺失图标，发送对应域名。</em></span>
         </label>
         <div class="import-box">
           <h3>更新书签</h3>
           <p>导出浏览器书签为 HTML，然后选择文件或拖到本页。本地导入只保存在当前浏览器，仓库更新请运行 <code>python3 scripts/update.py</code> 后推送到 GitHub。</p>
-          <label class="file-btn">
-            选择 bookmarks.html
-            <input id="fileInput" type="file" accept=".html,.htm,text/html" hidden />
-          </label>
+          <button class="file-btn" id="importBtn" type="button">选择 bookmarks.html</button>
+          <input id="fileInput" type="file" accept=".html,.htm,text/html" hidden />
           <button class="text-btn" id="resetOverride" type="button">恢复仓库版本</button>
         </div>
         <p class="meta" id="dataMeta"></p>
       </div>
-    </aside>
+    </dialog>
 
     <script src="./assets/js/lock.js"></script>
     <script src="./assets/js/bookmarks.js"></script>
