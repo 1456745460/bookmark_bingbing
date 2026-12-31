@@ -278,6 +278,8 @@
     const card = element("div", "card color-" + (index % 12));
     const link = element("a", "site");
     link.href = item.url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
     link.dataset.index = index;
     link.title = item.title + (item.host ? " · " + item.host : "");
     const label = item.shortTitle || item.title || item.host;
@@ -360,7 +362,7 @@
 
   function searchWeb(query) {
     const engine = ENGINES.find((e) => e.id === state.engine && e.url) || ENGINES.find((e) => e.id === "google");
-    window.location.href = engine.url + encodeURIComponent(query);
+    window.open(engine.url + encodeURIComponent(query), "_blank", "noopener,noreferrer");
   }
 
   function togglePin(id, event) {
@@ -702,12 +704,11 @@
     els.form.addEventListener("submit", (event) => {
       event.preventDefault();
       const query = els.q.value.trim();
-      const item = state.visible[Math.max(0, state.selected)];
-      if (query && (state.engine !== "bookmarks" || !item)) {
+      const link = els.grid.querySelector(".site.selected") || els.grid.querySelector(".site");
+      if (query && (state.engine !== "bookmarks" || !link)) {
         searchWeb(query);
-      } else if (item) {
-        recordVisit(item);
-        window.location.href = item.url;
+      } else {
+        link?.click();
       }
     });
     els.q.addEventListener("input", () => {
